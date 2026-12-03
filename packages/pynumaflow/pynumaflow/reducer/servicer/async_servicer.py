@@ -150,6 +150,12 @@ class AsyncReduceServicer(reduce_pb2_grpc.ReduceServicer):
             for window in current_window.values():
                 # yield the EOF response once the task is completed for a keyed window
                 yield reduce_pb2.ReduceResponse(window=window, EOF=True)
+        except GeneratorExit:
+            # ReduceFn is an async generator. When the client closes the stream before
+            # every response is read, gRPC calls .aclose() on it, throwing GeneratorExit
+            # at the yield point. This is normal stream lifecycle, not a UDF error, so
+            # return without setting the shutdown event (same as the reduce streamer).
+            return
         except asyncio.CancelledError:
             # Task cancelled during shutdown (e.g. SIGTERM) — not a UDF fault.
             _LOGGER.info("Server shutting down, cancelling RPC.")

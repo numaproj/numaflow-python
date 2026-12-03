@@ -4,6 +4,7 @@ Shutdown-event tests for the async Sink servicer.
 Tests verify that the servicer correctly handles:
 1. CancelledError during SinkFn iteration (SIGTERM scenario)
 2. Handler RuntimeError caught by the outer BaseException handler
+3. The client closing the response stream (GeneratorExit): no shutdown, no error
 """
 
 import asyncio
@@ -11,6 +12,7 @@ from collections.abc import AsyncIterable
 from unittest import mock
 
 from pynumaflow.sinker.servicer.async_servicer import AsyncSinkServicer
+from pynumaflow.proto.sinker import sink_pb2
 from pynumaflow.sinker import Datum, Responses, Response
 from tests.sink.test_async_sink import request_generator
 
@@ -82,5 +84,27 @@ def test_shutdown_on_handler_error():
         assert shutdown_event.is_set()
         assert servicer._error is not None
         assert "handler blew up" in repr(servicer._error)
+
+    asyncio.run(_run())
+
+
+def test_no_shutdown_when_stream_closed():
+    """When the client closes the response stream, gRPC calls aclose() on SinkFn and
+    GeneratorExit is thrown at the yield. That should set neither shutdown_event nor an error."""
+
+    async def _run():
+        servicer = AsyncSinkServicer(handler=_noop_handler)
+        shutdown_event = asyncio.Event()
+        servicer.set_shutdown_event(shutdown_event)
+
+        async def _requests():
+            yield sink_pb2.SinkRequest(handshake=sink_pb2.Handshake(sot=True))
+
+        rpc = servicer.SinkFn(_requests(), mock.MagicMock())
+        await rpc.__anext__()  # the handshake response; SinkFn is now paused at a yield
+        await rpc.aclose()
+
+        assert not shutdown_event.is_set()
+        assert servicer._error is None
 
     asyncio.run(_run())

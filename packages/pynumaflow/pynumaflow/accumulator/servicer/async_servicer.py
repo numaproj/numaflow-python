@@ -141,6 +141,12 @@ class AsyncAccumulatorServicer(accumulator_pb2_grpc.AccumulatorServicer):
                 # back to the client
                 else:
                     yield msg
+        except GeneratorExit:
+            # The client closed the response stream before reading every response, so
+            # gRPC called .aclose() on this generator and GeneratorExit was thrown at
+            # the yield. That is stream lifecycle, not a UDF error: return without
+            # setting the shutdown event, as the reducer and reduce streamer do.
+            return
         except asyncio.CancelledError:
             # Task cancelled during shutdown (e.g. SIGTERM) — not a UDF fault.
             _LOGGER.info("Server shutting down, cancelling RPC.")

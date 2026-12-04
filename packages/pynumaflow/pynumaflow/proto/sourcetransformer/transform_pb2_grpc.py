@@ -6,7 +6,7 @@ import warnings
 from google.protobuf import empty_pb2 as google_dot_protobuf_dot_empty__pb2
 from pynumaflow.proto.sourcetransformer import transform_pb2 as pynumaflow_dot_proto_dot_sourcetransformer_dot_transform__pb2
 
-GRPC_GENERATED_VERSION = '1.75.0'
+GRPC_GENERATED_VERSION = '1.81.2'
 GRPC_VERSION = grpc.__version__
 _version_not_supported = False
 
@@ -19,14 +19,14 @@ except ImportError:
 if _version_not_supported:
     raise RuntimeError(
         f'The grpc package installed is at version {GRPC_VERSION},'
-        + f' but the generated code in pynumaflow/proto/sourcetransformer/transform_pb2_grpc.py depends on'
+        + ' but the generated code in pynumaflow/proto/sourcetransformer/transform_pb2_grpc.py depends on'
         + f' grpcio>={GRPC_GENERATED_VERSION}.'
         + f' Please upgrade your grpc module to grpcio>={GRPC_GENERATED_VERSION}'
         + f' or downgrade your generated code using grpcio-tools<={GRPC_VERSION}.'
     )
 
 
-class SourceTransformStub(object):
+class SourceTransformStub:
     """Missing associated documentation comment in .proto file."""
 
     def __init__(self, channel):
@@ -47,7 +47,7 @@ class SourceTransformStub(object):
                 _registered_method=True)
 
 
-class SourceTransformServicer(object):
+class SourceTransformServicer:
     """Missing associated documentation comment in .proto file."""
 
     def SourceTransformFn(self, request_iterator, context):
@@ -87,7 +87,7 @@ def add_SourceTransformServicer_to_server(servicer, server):
 
 
  # This class is part of an EXPERIMENTAL API.
-class SourceTransform(object):
+class SourceTransform:
     """Missing associated documentation comment in .proto file."""
 
     @staticmethod

@@ -6,7 +6,7 @@ import warnings
 from google.protobuf import empty_pb2 as google_dot_protobuf_dot_empty__pb2
 from pynumaflow.proto.sinker import sink_pb2 as pynumaflow_dot_proto_dot_sinker_dot_sink__pb2
 
-GRPC_GENERATED_VERSION = '1.75.0'
+GRPC_GENERATED_VERSION = '1.81.2'
 GRPC_VERSION = grpc.__version__
 _version_not_supported = False
 
@@ -19,14 +19,14 @@ except ImportError:
 if _version_not_supported:
     raise RuntimeError(
         f'The grpc package installed is at version {GRPC_VERSION},'
-        + f' but the generated code in pynumaflow/proto/sinker/sink_pb2_grpc.py depends on'
+        + ' but the generated code in pynumaflow/proto/sinker/sink_pb2_grpc.py depends on'
         + f' grpcio>={GRPC_GENERATED_VERSION}.'
         + f' Please upgrade your grpc module to grpcio>={GRPC_GENERATED_VERSION}'
         + f' or downgrade your generated code using grpcio-tools<={GRPC_VERSION}.'
     )
 
 
-class SinkStub(object):
+class SinkStub:
     """Missing associated documentation comment in .proto file."""
 
     def __init__(self, channel):
@@ -47,7 +47,7 @@ class SinkStub(object):
                 _registered_method=True)
 
 
-class SinkServicer(object):
+class SinkServicer:
     """Missing associated documentation comment in .proto file."""
 
     def SinkFn(self, request_iterator, context):
@@ -85,7 +85,7 @@ def add_SinkServicer_to_server(servicer, server):
 
 
  # This class is part of an EXPERIMENTAL API.
-class Sink(object):
+class Sink:
     """Missing associated documentation comment in .proto file."""
 
     @staticmethod

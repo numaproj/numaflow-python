@@ -6,7 +6,7 @@ import warnings
 from google.protobuf import empty_pb2 as google_dot_protobuf_dot_empty__pb2
 from pynumaflow.proto.accumulator import accumulator_pb2 as pynumaflow_dot_proto_dot_accumulator_dot_accumulator__pb2
 
-GRPC_GENERATED_VERSION = '1.75.0'
+GRPC_GENERATED_VERSION = '1.81.2'
 GRPC_VERSION = grpc.__version__
 _version_not_supported = False
 
@@ -19,14 +19,14 @@ except ImportError:
 if _version_not_supported:
     raise RuntimeError(
         f'The grpc package installed is at version {GRPC_VERSION},'
-        + f' but the generated code in pynumaflow/proto/accumulator/accumulator_pb2_grpc.py depends on'
+        + ' but the generated code in pynumaflow/proto/accumulator/accumulator_pb2_grpc.py depends on'
         + f' grpcio>={GRPC_GENERATED_VERSION}.'
         + f' Please upgrade your grpc module to grpcio>={GRPC_GENERATED_VERSION}'
         + f' or downgrade your generated code using grpcio-tools<={GRPC_VERSION}.'
     )
 
 
-class AccumulatorStub(object):
+class AccumulatorStub:
     """AccumulatorWindow describes a special kind of SessionWindow (similar to Global Window) where output should
     always have monotonically increasing WM but it can be manipulated through event-time by reordering the messages.
     NOTE: Quite powerful, should not be abused; it can cause stalling of pipelines and leaks
@@ -50,7 +50,7 @@ class AccumulatorStub(object):
                 _registered_method=True)
 
 
-class AccumulatorServicer(object):
+class AccumulatorServicer:
     """AccumulatorWindow describes a special kind of SessionWindow (similar to Global Window) where output should
     always have monotonically increasing WM but it can be manipulated through event-time by reordering the messages.
     NOTE: Quite powerful, should not be abused; it can cause stalling of pipelines and leaks
@@ -91,7 +91,7 @@ def add_AccumulatorServicer_to_server(servicer, server):
 
 
  # This class is part of an EXPERIMENTAL API.
-class Accumulator(object):
+class Accumulator:
     """AccumulatorWindow describes a special kind of SessionWindow (similar to Global Window) where output should
     always have monotonically increasing WM but it can be manipulated through event-time by reordering the messages.
     NOTE: Quite powerful, should not be abused; it can cause stalling of pipelines and leaks

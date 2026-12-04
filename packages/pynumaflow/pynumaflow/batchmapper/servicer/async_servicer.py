@@ -113,6 +113,9 @@ class AsyncBatchMapServicer(map_pb2_grpc.MapServicer):
                 )
                 await req_queue.put(datum)
 
+        except GeneratorExit:
+            # client closed the stream; not a UDF error
+            return
         except asyncio.CancelledError:
             # Task cancelled during shutdown (e.g. SIGTERM) — not a UDF fault.
             _LOGGER.info("Server shutting down, cancelling RPC.")

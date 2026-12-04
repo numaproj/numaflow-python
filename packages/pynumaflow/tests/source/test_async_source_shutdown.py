@@ -5,6 +5,9 @@ Each test verifies that when a CancelledError is raised during an RPC
 (simulating a SIGTERM-triggered task cancellation), the servicer:
   - sets the shutdown_event
   - does NOT store an error (CancelledError is not a UDF fault)
+
+The client closing the ReadFn or AckFn response stream (GeneratorExit) sets neither
+the shutdown event nor an error.
 """
 
 import asyncio
@@ -204,6 +207,50 @@ def test_shutdown_on_partitions_cancelled_error():
         await servicer.PartitionsFn(mock.MagicMock(), ctx)
 
         assert shutdown_event.is_set()
+        assert servicer._error is None
+
+    asyncio.run(_run())
+
+
+def test_no_shutdown_when_read_stream_closed():
+    """When the client closes the response stream, gRPC calls aclose() on ReadFn and
+    GeneratorExit is thrown at the yield. That should set neither shutdown_event nor an error."""
+
+    async def _run():
+        servicer = AsyncSourceServicer(source_handler=_StubSource())
+        shutdown_event = asyncio.Event()
+        servicer.set_shutdown_event(shutdown_event)
+
+        async def _requests():
+            yield source_pb2.ReadRequest(handshake=source_pb2.Handshake(sot=True))
+
+        rpc = servicer.ReadFn(_requests(), mock.MagicMock())
+        await rpc.__anext__()  # the handshake response; ReadFn is now paused at a yield
+        await rpc.aclose()
+
+        assert not shutdown_event.is_set()
+        assert servicer._error is None
+
+    asyncio.run(_run())
+
+
+def test_no_shutdown_when_ack_stream_closed():
+    """When the client closes the response stream, gRPC calls aclose() on AckFn and
+    GeneratorExit is thrown at the yield. That should set neither shutdown_event nor an error."""
+
+    async def _run():
+        servicer = AsyncSourceServicer(source_handler=_StubSource())
+        shutdown_event = asyncio.Event()
+        servicer.set_shutdown_event(shutdown_event)
+
+        async def _requests():
+            yield source_pb2.AckRequest(handshake=source_pb2.Handshake(sot=True))
+
+        rpc = servicer.AckFn(_requests(), mock.MagicMock())
+        await rpc.__anext__()  # the handshake response; AckFn is now paused at a yield
+        await rpc.aclose()
+
+        assert not shutdown_event.is_set()
         assert servicer._error is None
 
     asyncio.run(_run())

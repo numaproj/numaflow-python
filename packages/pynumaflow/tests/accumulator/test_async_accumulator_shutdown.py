@@ -7,6 +7,7 @@ Tests verify that the servicer correctly handles:
 3. CancelledError during producer await (SIGTERM scenario)
 4. BaseException during producer await (producer task error)
 5. Exception object yielded from the result queue (task_manager error)
+6. The client closing the response stream (GeneratorExit): no shutdown, no error
 """
 
 import asyncio
@@ -192,5 +193,37 @@ def test_shutdown_event_on_result_queue_exception_message():
         assert shutdown_event.is_set()
         assert servicer._error is not None
         assert "handler error from task manager" in repr(servicer._error)
+
+    asyncio.run(_run())
+
+
+def test_no_shutdown_when_stream_closed():
+    """When the client closes the response stream, gRPC calls aclose() on AccumulateFn and
+    GeneratorExit is thrown at the yield. That should set neither shutdown_event nor an error."""
+
+    async def _run():
+        servicer = AsyncAccumulatorServicer(handler=noop_handler)
+        shutdown_event = asyncio.Event()
+        servicer.set_shutdown_event(shutdown_event)
+
+        mock_task_manager = mock.MagicMock()
+
+        async def _two_results():
+            yield mock.sentinel.first
+            yield mock.sentinel.second
+
+        mock_task_manager.global_result_queue.read_iterator.return_value = _two_results()
+        mock_task_manager.process_input_stream = mock.AsyncMock()
+
+        with mock.patch(
+            "pynumaflow.accumulator.servicer.async_servicer.TaskManager",
+            return_value=mock_task_manager,
+        ):
+            rpc = servicer.AccumulateFn(_empty_request_iter(), mock.MagicMock())
+            assert await rpc.__anext__() is mock.sentinel.first  # paused at the yield
+            await rpc.aclose()
+
+        assert not shutdown_event.is_set()
+        assert servicer._error is None
 
     asyncio.run(_run())

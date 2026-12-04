@@ -40,6 +40,7 @@ class AsyncMapStreamServicer(map_pb2_grpc.MapServicer):
         Applies a map function to a datum stream in streaming mode.
         The PascalCase name comes from the generated map_pb2_grpc.py file.
         """
+        producer = None
         try:
             # First message must be a handshake
             first = await request_iterator.__anext__()
@@ -73,6 +74,11 @@ class AsyncMapStreamServicer(map_pb2_grpc.MapServicer):
             # Ensure producer has finished (covers graceful shutdown)
             await producer
 
+        except GeneratorExit:
+            # client closed the stream; not a UDF error
+            if producer is not None:
+                producer.cancel()
+            return
         except asyncio.CancelledError:
             # Task cancelled during shutdown (e.g. SIGTERM) — not a UDF fault.
             _LOGGER.info("Server shutting down, cancelling RPC.")

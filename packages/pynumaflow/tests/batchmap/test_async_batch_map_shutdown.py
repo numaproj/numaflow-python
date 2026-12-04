@@ -4,12 +4,14 @@ Shutdown-event tests for the async BatchMap servicer.
 Tests verify that the servicer correctly handles:
 1. CancelledError during MapFn iteration (SIGTERM scenario)
 2. Handler RuntimeError caught by the outer BaseException handler
+3. The client closing the response stream (GeneratorExit): no shutdown, no error
 """
 
 import asyncio
 from unittest import mock
 
 from pynumaflow.batchmapper.servicer.async_servicer import AsyncBatchMapServicer
+from pynumaflow.proto.mapper import map_pb2
 from pynumaflow.batchmapper import BatchResponses
 from tests.batchmap.utils import request_generator
 
@@ -78,5 +80,27 @@ def test_shutdown_on_handler_error():
         assert shutdown_event.is_set()
         assert servicer._error is not None
         assert "handler blew up" in repr(servicer._error)
+
+    asyncio.run(_run())
+
+
+def test_no_shutdown_when_stream_closed():
+    """When the client closes the response stream, gRPC calls aclose() on MapFn and
+    GeneratorExit is thrown at the yield. That should set neither shutdown_event nor an error."""
+
+    async def _run():
+        servicer = AsyncBatchMapServicer(handler=_noop_handler)
+        shutdown_event = asyncio.Event()
+        servicer.set_shutdown_event(shutdown_event)
+
+        async def _requests():
+            yield map_pb2.MapRequest(handshake=map_pb2.Handshake(sot=True))
+
+        rpc = servicer.MapFn(_requests(), mock.MagicMock())
+        await rpc.__anext__()  # the handshake response; MapFn is now paused at a yield
+        await rpc.aclose()
+
+        assert not shutdown_event.is_set()
+        assert servicer._error is None
 
     asyncio.run(_run())

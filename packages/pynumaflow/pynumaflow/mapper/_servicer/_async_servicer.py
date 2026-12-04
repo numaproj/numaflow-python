@@ -44,6 +44,7 @@ class AsyncMapServicer(map_pb2_grpc.MapServicer):
         """
         # proto repeated field(keys) is of type google._upb._message.RepeatedScalarContainer
         # we need to explicitly convert it to list
+        producer = None
         try:
             # The first message to be received should be a valid handshake
             req = await request_iterator.__anext__()
@@ -76,6 +77,11 @@ class AsyncMapServicer(map_pb2_grpc.MapServicer):
                     yield msg
             # wait for the producer task to complete
             await producer
+        except GeneratorExit:
+            # client closed the stream; not a UDF error
+            if producer is not None:
+                producer.cancel()
+            return
         except asyncio.CancelledError:
             # Task cancelled during shutdown (e.g. SIGTERM) — not a UDF fault.
             _LOGGER.info("Server shutting down, cancelling RPC.")

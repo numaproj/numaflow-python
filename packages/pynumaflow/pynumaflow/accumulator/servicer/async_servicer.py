@@ -141,6 +141,11 @@ class AsyncAccumulatorServicer(accumulator_pb2_grpc.AccumulatorServicer):
                 # back to the client
                 else:
                     yield msg
+        except GeneratorExit:
+            # client closed the stream; not a UDF error
+            if producer is not None:
+                producer.cancel()
+            return
         except asyncio.CancelledError:
             # Task cancelled during shutdown (e.g. SIGTERM) — not a UDF fault.
             _LOGGER.info("Server shutting down, cancelling RPC.")

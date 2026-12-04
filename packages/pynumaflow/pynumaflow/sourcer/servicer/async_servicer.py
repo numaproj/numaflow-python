@@ -103,6 +103,7 @@ class AsyncSourceServicer(source_pb2_grpc.SourceServicer):
         """
         Handles the Read function, processing incoming requests and sending responses.
         """
+        task = None
         try:
             # The first message to be received should be a valid handshake
             req = await request_iterator.__anext__()
@@ -139,6 +140,11 @@ class AsyncSourceServicer(source_pb2_grpc.SourceServicer):
                 await task
                 # send an eot to signal all messages have been processed.
                 yield _create_eot_response()
+        except GeneratorExit:
+            # client closed the stream; not a UDF error
+            if task is not None:
+                task.cancel()
+            return
         except asyncio.CancelledError:
             # Task cancelled during shutdown (e.g. SIGTERM) — not a UDF fault.
             _LOGGER.info("Server shutting down, cancelling RPC.")
@@ -199,6 +205,9 @@ class AsyncSourceServicer(source_pb2_grpc.SourceServicer):
                 ]
                 await self.__source_ack_handler(AckRequest(offsets=offsets))
                 yield _create_ack_response()
+        except GeneratorExit:
+            # client closed the stream; not a UDF error
+            return
         except asyncio.CancelledError:
             # Task cancelled during shutdown (e.g. SIGTERM) — not a UDF fault.
             _LOGGER.info("Server shutting down, cancelling RPC.")

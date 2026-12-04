@@ -159,7 +159,8 @@ def test_no_shutdown_when_grpc_client_cancels(case):
             await open_stream.wait()
 
         # A short path: pytest's tmp_path can exceed the unix socket path limit on macOS.
-        sock = f"unix://{tempfile.mkdtemp()}/stream.sock"
+        tmp = tempfile.TemporaryDirectory()
+        sock = f"unix://{tmp.name}/stream.sock"
         servicer = make_servicer()
         shutdown_event = asyncio.Event()
         servicer.set_shutdown_event(shutdown_event)
@@ -174,12 +175,18 @@ def test_no_shutdown_when_grpc_client_cancels(case):
                 async for _ in call:
                     read += 1
                     if read == 2:  # the handshake and one result
-                        await asyncio.sleep(0.2)  # let the server fill the send buffer
                         call.cancel()
                         break
-            await asyncio.sleep(0.5)  # let the server finish with the closed stream
+            # the cancelled stream must not leave servicer tasks running
+            tasks = getattr(servicer, "background_tasks", None)
+            if tasks is None:
+                tasks = servicer._background_tasks
+            async with asyncio.timeout(5):
+                while tasks:
+                    await asyncio.sleep(0.01)
         finally:
             await server.stop(None)
+            tmp.cleanup()
         return read, shutdown_event.is_set(), servicer._error
 
     assert asyncio.run(_run()) == (2, False, None)

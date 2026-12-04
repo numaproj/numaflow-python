@@ -45,6 +45,7 @@ class SourceTransformAsyncServicer(transform_pb2_grpc.SourceTransformServicer):
         Applies a transform function to a SourceTransformRequest stream
         The pascal case function name comes from the proto transform_pb2_grpc.py file.
         """
+        producer = None
         try:
             # The first message to be received should be a valid handshake
             req = await request_iterator.__anext__()
@@ -81,10 +82,9 @@ class SourceTransformAsyncServicer(transform_pb2_grpc.SourceTransformServicer):
             # wait for the producer task to complete
             await producer
         except GeneratorExit:
-            # The client closed the response stream before reading every response, so
-            # gRPC called .aclose() on this generator and GeneratorExit was thrown at
-            # the yield. That is stream lifecycle, not a UDF error: return without
-            # setting the shutdown event, as the reducer and reduce streamer do.
+            # client closed the stream; not a UDF error
+            if producer is not None:
+                producer.cancel()
             return
         except asyncio.CancelledError:
             # Task cancelled during shutdown (e.g. SIGTERM) — not a UDF fault.

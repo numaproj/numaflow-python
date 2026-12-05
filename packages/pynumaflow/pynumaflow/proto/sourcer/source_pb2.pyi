@@ -17,7 +17,7 @@ class Handshake(_message.Message):
     __slots__ = ("sot",)
     SOT_FIELD_NUMBER: _ClassVar[int]
     sot: bool
-    def __init__(self, sot: bool = ...) -> None: ...
+    def __init__(self, sot: _Optional[bool] = ...) -> None: ...
 
 class ReadRequest(_message.Message):
     __slots__ = ("request", "handshake")
@@ -80,7 +80,7 @@ class ReadResponse(_message.Message):
         code: ReadResponse.Status.Code
         error: ReadResponse.Status.Error
         msg: str
-        def __init__(self, eot: bool = ..., code: _Optional[_Union[ReadResponse.Status.Code, str]] = ..., error: _Optional[_Union[ReadResponse.Status.Error, str]] = ..., msg: _Optional[str] = ...) -> None: ...
+        def __init__(self, eot: _Optional[bool] = ..., code: _Optional[_Union[ReadResponse.Status.Code, str]] = ..., error: _Optional[_Union[ReadResponse.Status.Error, str]] = ..., msg: _Optional[str] = ...) -> None: ...
     RESULT_FIELD_NUMBER: _ClassVar[int]
     STATUS_FIELD_NUMBER: _ClassVar[int]
     HANDSHAKE_FIELD_NUMBER: _ClassVar[int]
@@ -143,7 +143,7 @@ class ReadyResponse(_message.Message):
     __slots__ = ("ready",)
     READY_FIELD_NUMBER: _ClassVar[int]
     ready: bool
-    def __init__(self, ready: bool = ...) -> None: ...
+    def __init__(self, ready: _Optional[bool] = ...) -> None: ...
 
 class PendingResponse(_message.Message):
     __slots__ = ("result",)

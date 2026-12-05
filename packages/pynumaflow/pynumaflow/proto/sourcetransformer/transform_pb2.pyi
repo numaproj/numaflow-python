@@ -16,7 +16,7 @@ class Handshake(_message.Message):
     __slots__ = ("sot",)
     SOT_FIELD_NUMBER: _ClassVar[int]
     sot: bool
-    def __init__(self, sot: bool = ...) -> None: ...
+    def __init__(self, sot: _Optional[bool] = ...) -> None: ...
 
 class SourceTransformRequest(_message.Message):
     __slots__ = ("request", "handshake")
@@ -79,4 +79,4 @@ class ReadyResponse(_message.Message):
     __slots__ = ("ready",)
     READY_FIELD_NUMBER: _ClassVar[int]
     ready: bool
-    def __init__(self, ready: bool = ...) -> None: ...
+    def __init__(self, ready: _Optional[bool] = ...) -> None: ...

@@ -66,19 +66,19 @@ class Handshake(_message.Message):
     __slots__ = ("sot",)
     SOT_FIELD_NUMBER: _ClassVar[int]
     sot: bool
-    def __init__(self, sot: bool = ...) -> None: ...
+    def __init__(self, sot: _Optional[bool] = ...) -> None: ...
 
 class ReadyResponse(_message.Message):
     __slots__ = ("ready",)
     READY_FIELD_NUMBER: _ClassVar[int]
     ready: bool
-    def __init__(self, ready: bool = ...) -> None: ...
+    def __init__(self, ready: _Optional[bool] = ...) -> None: ...
 
 class TransmissionStatus(_message.Message):
     __slots__ = ("eot",)
     EOT_FIELD_NUMBER: _ClassVar[int]
     eot: bool
-    def __init__(self, eot: bool = ...) -> None: ...
+    def __init__(self, eot: _Optional[bool] = ...) -> None: ...
 
 class SinkResponse(_message.Message):
     __slots__ = ("results", "handshake", "status")

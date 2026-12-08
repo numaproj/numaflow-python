@@ -16,6 +16,7 @@ from ._reduce_server import ReduceAsyncServer
 from ._reducestream_server import ReduceStreamAsyncServer
 from ._reducestreamer_dtypes import ReduceStreamer
 from ._session_reduce_dtypes import SessionReducer
+from ._session_reduce_server import SessionReduceAsyncServer
 from ._sideinput_dtypes import SideInput
 from ._sink_dtypes import Sinker
 from ._sink_server import SinkAsyncServer
@@ -50,6 +51,7 @@ mapstreamer.MapStreamAsyncServer = MapStreamAsyncServer
 reducer.Reducer = Reducer
 reducer.ReduceAsyncServer = ReduceAsyncServer
 session_reducer.SessionReducer = SessionReducer
+session_reducer.SessionReduceAsyncServer = SessionReduceAsyncServer
 reducestreamer.ReduceStreamer = ReduceStreamer
 reducestreamer.ReduceStreamAsyncServer = ReduceStreamAsyncServer
 accumulator.Accumulator = Accumulator

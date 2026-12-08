@@ -1,11 +1,15 @@
 use std::env;
 use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use numaflow::proto::session_reduce as sr_proto;
+use numaflow::proto::session_reduce::session_reduce_client::SessionReduceClient;
+use numaflow::proto::session_reduce::session_reduce_request::window_operation::Event;
 use tokio::net::UnixStream;
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
-use tonic::{Request, transport::Uri};
+use tonic::Request;
+use tonic::transport::{Channel, Uri};
 use tower::service_fn;
 
 fn now_ts() -> prost_types::Timestamp {
@@ -14,6 +18,100 @@ fn now_ts() -> prost_types::Timestamp {
         seconds: now.as_secs() as i64,
         nanos: now.subsec_nanos() as i32,
     }
+}
+
+fn ts(seconds: i64) -> prost_types::Timestamp {
+    prost_types::Timestamp { seconds, nanos: 0 }
+}
+
+/// A keyed session window over [start, end) seconds.
+fn window(key: &str, start: i64, end: i64) -> sr_proto::KeyedWindow {
+    sr_proto::KeyedWindow {
+        start: Some(ts(start)),
+        end: Some(ts(end)),
+        slot: "slot-0".to_string(),
+        keys: vec![key.into()],
+    }
+}
+
+fn request(
+    event: Event,
+    windows: Vec<sr_proto::KeyedWindow>,
+    value: Option<&[u8]>,
+) -> sr_proto::SessionReduceRequest {
+    let payload = value.map(|value| sr_proto::session_reduce_request::Payload {
+        keys: windows[0].keys.clone(),
+        value: value.to_vec(),
+        watermark: Some(now_ts()),
+        event_time: Some(now_ts()),
+        headers: Default::default(),
+    });
+    sr_proto::SessionReduceRequest {
+        payload,
+        operation: Some(sr_proto::session_reduce_request::WindowOperation {
+            event: event as i32,
+            keyed_windows: windows,
+        }),
+    }
+}
+
+/// One result of a session: its keys, the count it yielded, and its window.
+#[derive(Debug, PartialEq)]
+struct SessionResult {
+    keys: Vec<String>,
+    count: i32,
+    start: i64,
+    end: i64,
+}
+
+/// Run one SessionReduceFn stream. Each step is sent after its delay, so that a
+/// merge sees sessions that have consumed their datums.
+async fn run(
+    client: &mut SessionReduceClient<Channel>,
+    steps: Vec<(Duration, sr_proto::SessionReduceRequest)>,
+) -> Result<Vec<SessionResult>, Box<dyn std::error::Error>> {
+    let (tx, rx) = mpsc::channel(16);
+    tokio::spawn(async move {
+        for (delay, req) in steps {
+            tokio::time::sleep(delay).await;
+            if tx.send(req).await.is_err() {
+                return;
+            }
+        }
+        // Dropping tx ends the request stream.
+    });
+
+    let mut resp = client
+        .session_reduce_fn(Request::new(ReceiverStream::new(rx)))
+        .await?
+        .into_inner();
+
+    let mut results = Vec::new();
+    let mut eofs = 0;
+    while let Some(r) = resp.message().await? {
+        let window = r
+            .keyed_window
+            .expect("response must carry its keyed window");
+        if let Some(res) = r.result {
+            let count: i32 = String::from_utf8(res.value)
+                .expect("Result value should be valid UTF-8")
+                .parse()
+                .expect("Result should be a number");
+            println!("Received result: keys={:?} count={}", res.keys, count);
+            results.push(SessionResult {
+                keys: res.keys,
+                count,
+                start: window.start.unwrap().seconds,
+                end: window.end.unwrap().seconds,
+            });
+        }
+        if r.eof {
+            eofs += 1;
+        }
+    }
+
+    assert_eq!(eofs, results.len(), "Expected one EOF for each session");
+    Ok(results)
 }
 
 #[tokio::main]
@@ -36,139 +134,96 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }))
         .await?;
 
-    // SessionReduce client from generated proto
-    let mut client =
-        numaflow::proto::session_reduce::session_reduce_client::SessionReduceClient::new(channel);
+    let mut client = SessionReduceClient::new(channel);
+    let t0 = now_ts().seconds;
+    let no_delay = Duration::ZERO;
+    // Long enough for the sessions to consume their datums before a merge.
+    let settle = Duration::from_millis(500);
 
-    let (tx, rx) = mpsc::channel(16);
+    // 1. Open a session, append to it, and close it.
+    let w = window("key1", t0, t0 + 60);
+    let results = run(
+        &mut client,
+        vec![
+            (no_delay, request(Event::Open, vec![w.clone()], Some(b"1"))),
+            (
+                no_delay,
+                request(Event::Append, vec![w.clone()], Some(b"2")),
+            ),
+            (
+                no_delay,
+                request(Event::Append, vec![w.clone()], Some(b"3")),
+            ),
+            (no_delay, request(Event::Close, vec![w], None)),
+        ],
+    )
+    .await?;
+    assert_eq!(
+        results,
+        vec![SessionResult {
+            keys: vec!["key1".into()],
+            count: 3,
+            start: t0,
+            end: t0 + 60,
+        }],
+        "open/append/close"
+    );
 
-    // Test scenario: Create a session window, append some data, then close it
-    {
-        use numaflow::proto::session_reduce as sr_proto;
+    // 2. Merge two sessions. Only the merged session emits, with the sum of the
+    // accumulators plus the datum of the merge request: 1 + 2 + 1.
+    let a = window("key2", t0, t0 + 10);
+    let b = window("key2", t0 + 20, t0 + 30);
+    let merged = window("key2", t0, t0 + 30);
+    let results = run(
+        &mut client,
+        vec![
+            (no_delay, request(Event::Open, vec![a.clone()], Some(b"a1"))),
+            (no_delay, request(Event::Open, vec![b.clone()], Some(b"b1"))),
+            (
+                no_delay,
+                request(Event::Append, vec![b.clone()], Some(b"b2")),
+            ),
+            (settle, request(Event::Merge, vec![a, b], Some(b"m1"))),
+            (no_delay, request(Event::Close, vec![merged], None)),
+        ],
+    )
+    .await?;
+    assert_eq!(
+        results,
+        vec![SessionResult {
+            keys: vec!["key2".into()],
+            count: 4,
+            start: t0,
+            end: t0 + 30,
+        }],
+        "merge"
+    );
 
-        // 1. OPEN operation - create a new session window with first message
-        let open_req = sr_proto::SessionReduceRequest {
-            payload: Some(sr_proto::session_reduce_request::Payload {
-                keys: vec!["key1".into()],
-                value: b"1".to_vec(),
-                watermark: Some(now_ts()),
-                event_time: Some(now_ts()),
-                headers: Default::default(),
-            }),
-            operation: Some(sr_proto::session_reduce_request::WindowOperation {
-                event: sr_proto::session_reduce_request::window_operation::Event::Open as i32,
-                keyed_windows: vec![sr_proto::KeyedWindow {
-                    start: Some(now_ts()),
-                    end: Some(prost_types::Timestamp {
-                        seconds: now_ts().seconds + 60,
-                        nanos: 0,
-                    }),
-                    slot: "slot-0".to_string(),
-                    keys: vec!["key1".into()],
-                }],
-            }),
-        };
-        tx.send(open_req).await.unwrap();
-
-        // 2. APPEND operation - add more data to the same window
-        let append_req = sr_proto::SessionReduceRequest {
-            payload: Some(sr_proto::session_reduce_request::Payload {
-                keys: vec!["key1".into()],
-                value: b"2".to_vec(),
-                watermark: Some(now_ts()),
-                event_time: Some(now_ts()),
-                headers: Default::default(),
-            }),
-            operation: Some(sr_proto::session_reduce_request::WindowOperation {
-                event: sr_proto::session_reduce_request::window_operation::Event::Append as i32,
-                keyed_windows: vec![sr_proto::KeyedWindow {
-                    start: Some(now_ts()),
-                    end: Some(prost_types::Timestamp {
-                        seconds: now_ts().seconds + 60,
-                        nanos: 0,
-                    }),
-                    slot: "slot-0".to_string(),
-                    keys: vec!["key1".into()],
-                }],
-            }),
-        };
-        tx.send(append_req).await.unwrap();
-
-        // 3. APPEND another message
-        let append_req2 = sr_proto::SessionReduceRequest {
-            payload: Some(sr_proto::session_reduce_request::Payload {
-                keys: vec!["key1".into()],
-                value: b"3".to_vec(),
-                watermark: Some(now_ts()),
-                event_time: Some(now_ts()),
-                headers: Default::default(),
-            }),
-            operation: Some(sr_proto::session_reduce_request::WindowOperation {
-                event: sr_proto::session_reduce_request::window_operation::Event::Append as i32,
-                keyed_windows: vec![sr_proto::KeyedWindow {
-                    start: Some(now_ts()),
-                    end: Some(prost_types::Timestamp {
-                        seconds: now_ts().seconds + 60,
-                        nanos: 0,
-                    }),
-                    slot: "slot-0".to_string(),
-                    keys: vec!["key1".into()],
-                }],
-            }),
-        };
-        tx.send(append_req2).await.unwrap();
-
-        // 4. CLOSE operation - close the window
-        let close_req = sr_proto::SessionReduceRequest {
-            payload: None,
-            operation: Some(sr_proto::session_reduce_request::WindowOperation {
-                event: sr_proto::session_reduce_request::window_operation::Event::Close as i32,
-                keyed_windows: vec![sr_proto::KeyedWindow {
-                    start: Some(now_ts()),
-                    end: Some(prost_types::Timestamp {
-                        seconds: now_ts().seconds + 60,
-                        nanos: 0,
-                    }),
-                    slot: "slot-0".to_string(),
-                    keys: vec!["key1".into()],
-                }],
-            }),
-        };
-        tx.send(close_req).await.unwrap();
-    }
-
-    // Drop sender to signal end-of-stream
-    drop(tx);
-
-    // Start the RPC using a Request-wrapped stream
-    let request = Request::new(ReceiverStream::new(rx));
-    let mut resp = client.session_reduce_fn(request).await?.into_inner();
-
-    // Read responses until we see a result and EOF
-    let mut found_result = false;
-    let mut found_eof = false;
-
-    while let Some(r) = resp.message().await? {
-        if let Some(res) = r.result {
-            // We should get a count of 3 (three messages appended)
-            let count_str =
-                String::from_utf8(res.value.clone()).expect("Result value should be valid UTF-8");
-            let count: i32 = count_str.parse().expect("Result should be a number");
-
-            println!("Received result: count={}", count);
-            assert_eq!(count, 3, "Expected count of 3 messages");
-            assert_eq!(res.keys, vec!["key1"], "Expected keys to match");
-            found_result = true;
-        }
-
-        if r.eof {
-            println!("Received EOF");
-            found_eof = true;
-        }
-    }
-
-    assert!(found_result, "Should have received a result");
-    assert!(found_eof, "Should have received EOF");
+    // 3. Expand a session. It keeps its state and emits with the new window.
+    let c = window("key3", t0, t0 + 10);
+    let expanded = window("key3", t0, t0 + 20);
+    let results = run(
+        &mut client,
+        vec![
+            (no_delay, request(Event::Open, vec![c.clone()], Some(b"c1"))),
+            (
+                no_delay,
+                request(Event::Expand, vec![c, expanded.clone()], Some(b"c2")),
+            ),
+            (no_delay, request(Event::Close, vec![expanded], None)),
+        ],
+    )
+    .await?;
+    assert_eq!(
+        results,
+        vec![SessionResult {
+            keys: vec!["key3".into()],
+            count: 2,
+            start: t0,
+            end: t0 + 20,
+        }],
+        "expand"
+    );
 
     Ok(())
 }

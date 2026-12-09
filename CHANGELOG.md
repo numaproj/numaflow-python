@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.16.0 (2026-12-09)
+
+ * [2a58477](https://github.com/numaproj/numaflow-python/commit/2a584774138790a91a5da386d620e3ddd3c412c7) pynumaflow-lite: Pythonic APIs for Session Reducer (#404)
+ * [642e956](https://github.com/numaproj/numaflow-python/commit/642e956039eec26a80fb8109ba79342ec8447682) fix: raise grpcio/protobuf floors and regenerate gencode with grpcio-tools 1.81.2 (#403)
+ * [ee4d9e5](https://github.com/numaproj/numaflow-python/commit/ee4d9e587296d7219b6ff2be7f62e12c3f7e1d95) ci(fix): speed up CI by bumping grpcio to releases with cp314/cp315 wheels (#402)
+ * [52770f6](https://github.com/numaproj/numaflow-python/commit/52770f687c5b7f98483da1ecf09b9b4d557e6dd0) fix(pynumaflow): allow protobuf 7.x and fix stale grpcio pins (#391)
+ * [df35fd7](https://github.com/numaproj/numaflow-python/commit/df35fd77bf56ebf82e6bbcd98cca023bd229d56a) fix: don't shut down streaming servicers when the client closes the stream (#401)
+ * [acc4a76](https://github.com/numaproj/numaflow-python/commit/acc4a76bde6d1bd3d1fc69fc6d0be319e1fa8a7a) fix: don't shut down the reducer when the client closes the stream (#399)
+ * [53a30c4](https://github.com/numaproj/numaflow-python/commit/53a30c48b13f84f9b1eeea8855d8f5198bade0af) feat: support metadata for batch/stream map (#397)
+ * [f4c3537](https://github.com/numaproj/numaflow-python/commit/f4c3537a07753f29a1ce61c5d9fedffa0cc85729) pynumaflow-lite: Pythonic APIs for Sourcer (#396)
+ * [274e3ea](https://github.com/numaproj/numaflow-python/commit/274e3ea2e42d53bdc006e71a79559a516190b55b) feat: allow creating drop message for accumulator (#385)
+
+### Contributors
+
+ * Abdullah Yildirim
+ * Adarsh Jain
+ * Griff
+ * Isaiah Harville
+ * Sreekanth
+ * Vigith Maurice
+
 ## v0.15.0 (2026-11-18)
 
  * [1f585fb](https://github.com/numaproj/numaflow-python/commit/1f585fb1d45e9a95d50bf502c6b4749b8dce522f) fix(examples): build asyncio_reduce image from the pynumaflow root (#392)
